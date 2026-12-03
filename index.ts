@@ -1,10 +1,18 @@
-import * as CodingAgent from "@mariozechner/pi-coding-agent";
-import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
-import { Key, matchesKey, truncateToWidth } from "@mariozechner/pi-tui";
+import * as CodingAgent from "@oh-my-pi/pi-coding-agent";
+import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
+import { truncate } from "@oh-my-pi/pi-tui/text/width";
+import { decodeInput } from "@oh-my-pi/pi-tui/driver/input/decoder";
 import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+
+function decodedKey(data: string): { id?: string; text?: string } {
+	for (const event of decodeInput(data)) {
+		if (event.type === "key") return event.key;
+	}
+	return {};
+}
 
 type ProviderApi = "openai-completions" | "anthropic-messages";
 type ProviderStyle = "openai" | "anthropic" | "ollama";
@@ -243,7 +251,7 @@ async function selectOne(
 	const normalizedItems = normalizeSelectItems(items);
 	if (normalizedItems.length === 0) return null;
 
-	return await ctx.ui.custom<string | null>((tui, theme, _kb, done) => {
+	return await ctx.ui.custom<string | null>((ui, theme, _kb, done) => {
 		let cursor = Math.max(0, Math.min(options?.initialIndex ?? 0, normalizedItems.length - 1));
 		let query = "";
 		let cachedLines: string[] | undefined;
@@ -263,7 +271,7 @@ async function selectOne(
 			if (visibleItems.length === 0) cursor = 0;
 			else if (cursor >= visibleItems.length) cursor = visibleItems.length - 1;
 			cachedLines = undefined;
-			tui.requestRender();
+			ui.requestRender();
 		}
 
 		return {
@@ -273,7 +281,7 @@ async function selectOne(
 				const visibleItems = getVisibleItems();
 				const safeWidth = Math.max(10, width);
 				const lines: string[] = [];
-				const add = (line = "") => lines.push(truncateToWidth(line, safeWidth));
+				const add = (line = "") => lines.push(truncate(line, safeWidth));
 				const border = theme.fg("accent", "─".repeat(safeWidth));
 
 				add(border);
@@ -319,36 +327,37 @@ async function selectOne(
 			},
 			handleInput(data: string) {
 				const visibleItems = getVisibleItems();
-				if (matchesKey(data, Key.up)) {
+				const key = decodedKey(data);
+				if (key.id === "up") {
 					if (visibleItems.length === 0) return;
 					cursor = cursor === 0 ? visibleItems.length - 1 : cursor - 1;
 					refresh();
 					return;
 				}
-				if (matchesKey(data, Key.down)) {
+				if (key.id === "down") {
 					if (visibleItems.length === 0) return;
 					cursor = cursor === visibleItems.length - 1 ? 0 : cursor + 1;
 					refresh();
 					return;
 				}
-				if (matchesKey(data, Key.enter)) {
+				if (key.id === "enter") {
 					const item = visibleItems[cursor];
 					done(item?.value ?? null);
 					return;
 				}
-				if (matchesKey(data, Key.escape)) {
+				if (key.id === "escape") {
 					done(null);
 					return;
 				}
-				if (data === "\u007f" || data === "\b") {
+				if (key.id === "backspace") {
 					if (query.length > 0) {
 						query = query.slice(0, -1);
 						refresh();
 					}
 					return;
 				}
-				if (data >= " " && data !== "\u001b" && data !== "\r" && data !== "\n") {
-					query += data;
+				if (key.text && key.text >= " ") {
+					query += key.text;
 					cursor = 0;
 					refresh();
 				}
@@ -362,7 +371,7 @@ async function pickMany(
 	title: string,
 	items: ProbeItem[],
 ): Promise<string[] | null> {
-	return await ctx.ui.custom<string[] | null>((tui, theme, _kb, done) => {
+	return await ctx.ui.custom<string[] | null>((ui, theme, _kb, done) => {
 		let cursor = 0;
 		let query = "";
 		const selected = new Set<string>();
@@ -383,7 +392,7 @@ async function pickMany(
 			if (visibleItems.length === 0) cursor = 0;
 			else if (cursor >= visibleItems.length) cursor = visibleItems.length - 1;
 			cachedLines = undefined;
-			tui.requestRender();
+			ui.requestRender();
 		}
 
 		return {
@@ -393,7 +402,7 @@ async function pickMany(
 				const visibleItems = getVisibleItems();
 				const safeWidth = Math.max(10, width);
 				const lines: string[] = [];
-				const add = (line = "") => lines.push(truncateToWidth(line, safeWidth));
+				const add = (line = "") => lines.push(truncate(line, safeWidth));
 				const border = theme.fg("accent", "─".repeat(safeWidth));
 
 				add(border);
@@ -442,21 +451,20 @@ async function pickMany(
 			},
 			handleInput(data: string) {
 				const visibleItems = getVisibleItems();
-				if (matchesKey(data, Key.up)) {
+				const key = decodedKey(data);
+				if (key.id === "up") {
 					if (visibleItems.length === 0) return;
 					cursor = cursor === 0 ? visibleItems.length - 1 : cursor - 1;
 					refresh();
 					return;
 				}
-				if (matchesKey(data, Key.down)) {
+				if (key.id === "down") {
 					if (visibleItems.length === 0) return;
 					cursor = cursor === visibleItems.length - 1 ? 0 : cursor + 1;
 					refresh();
 					return;
 				}
-				if (matchesKey(data, Key.ctrl("a"))) {
-					// Toggle every model in the current visible set (search-filtered):
-					// any unselected visible model -> select all visible; else clear all visible.
+				if (key.id === "ctrl+a") {
 					const anyUnselected = visibleItems.some((item) => !selected.has(item.value));
 					for (const item of visibleItems) {
 						if (anyUnselected) selected.add(item.value);
@@ -465,7 +473,7 @@ async function pickMany(
 					refresh();
 					return;
 				}
-				if (data === " ") {
+				if (key.id === "space") {
 					const value = visibleItems[cursor]?.value;
 					if (!value) return;
 					if (selected.has(value)) selected.delete(value);
@@ -473,23 +481,23 @@ async function pickMany(
 					refresh();
 					return;
 				}
-				if (matchesKey(data, Key.enter)) {
+				if (key.id === "enter") {
 					if (selected.size > 0) done(Array.from(selected));
 					return;
 				}
-				if (matchesKey(data, Key.escape)) {
+				if (key.id === "escape") {
 					done(null);
 					return;
 				}
-				if (data === "\u007f" || data === "\b") {
+				if (key.id === "backspace") {
 					if (query.length > 0) {
 						query = query.slice(0, -1);
 						refresh();
 					}
 					return;
 				}
-				if (data >= " " && data !== "\u001b" && data !== "\r" && data !== "\n") {
-					query += data;
+				if (key.text && key.text >= " ") {
+					query += key.text;
 					cursor = 0;
 					refresh();
 				}
