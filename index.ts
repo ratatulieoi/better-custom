@@ -1,10 +1,35 @@
-import * as CodingAgent from "@mariozechner/pi-coding-agent";
-import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
-import { Key, matchesKey, truncateToWidth } from "@mariozechner/pi-tui";
+import * as CodingAgent from "@oh-my-pi/pi-coding-agent";
+import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
+import { truncate } from "@oh-my-pi/pi-tui/text/width";
 import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+
+const Key = {
+	up: "up",
+	down: "down",
+	enter: "enter",
+	escape: "escape",
+	ctrl: (key: string) => `ctrl+${key}`,
+} as const;
+
+function matchesKey(data: string, key: string): boolean {
+	switch (key) {
+		case "up":
+			return data === "\x1b[A" || data === "\x1bOA";
+		case "down":
+			return data === "\x1b[B" || data === "\x1bOB";
+		case "enter":
+			return data === "\r" || data === "\n";
+		case "escape":
+			return data === "\x1b";
+		case "ctrl+a":
+			return data === "\x01";
+		default:
+			return false;
+	}
+}
 
 type ProviderApi = "openai-completions" | "anthropic-messages";
 type ProviderStyle = "openai" | "anthropic" | "ollama";
@@ -243,7 +268,7 @@ async function selectOne(
 	const normalizedItems = normalizeSelectItems(items);
 	if (normalizedItems.length === 0) return null;
 
-	return await ctx.ui.custom<string | null>((tui, theme, _kb, done) => {
+	return await ctx.ui.custom<string | null>((ui, theme, _kb, done) => {
 		let cursor = Math.max(0, Math.min(options?.initialIndex ?? 0, normalizedItems.length - 1));
 		let query = "";
 		let cachedLines: string[] | undefined;
@@ -263,7 +288,7 @@ async function selectOne(
 			if (visibleItems.length === 0) cursor = 0;
 			else if (cursor >= visibleItems.length) cursor = visibleItems.length - 1;
 			cachedLines = undefined;
-			tui.requestRender();
+			ui.requestRender();
 		}
 
 		return {
@@ -273,7 +298,7 @@ async function selectOne(
 				const visibleItems = getVisibleItems();
 				const safeWidth = Math.max(10, width);
 				const lines: string[] = [];
-				const add = (line = "") => lines.push(truncateToWidth(line, safeWidth));
+				const add = (line = "") => lines.push(truncate(line, safeWidth));
 				const border = theme.fg("accent", "─".repeat(safeWidth));
 
 				add(border);
@@ -362,7 +387,7 @@ async function pickMany(
 	title: string,
 	items: ProbeItem[],
 ): Promise<string[] | null> {
-	return await ctx.ui.custom<string[] | null>((tui, theme, _kb, done) => {
+	return await ctx.ui.custom<string[] | null>((ui, theme, _kb, done) => {
 		let cursor = 0;
 		let query = "";
 		const selected = new Set<string>();
@@ -383,7 +408,7 @@ async function pickMany(
 			if (visibleItems.length === 0) cursor = 0;
 			else if (cursor >= visibleItems.length) cursor = visibleItems.length - 1;
 			cachedLines = undefined;
-			tui.requestRender();
+			ui.requestRender();
 		}
 
 		return {
@@ -393,7 +418,7 @@ async function pickMany(
 				const visibleItems = getVisibleItems();
 				const safeWidth = Math.max(10, width);
 				const lines: string[] = [];
-				const add = (line = "") => lines.push(truncateToWidth(line, safeWidth));
+				const add = (line = "") => lines.push(truncate(line, safeWidth));
 				const border = theme.fg("accent", "─".repeat(safeWidth));
 
 				add(border);

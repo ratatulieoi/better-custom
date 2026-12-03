@@ -1,6 +1,12 @@
 # better-custom
 
-A better way to add custom providers for Pi and Oh My Pi (OMP).
+A better way to add custom providers for Oh My Pi (OMP).
+
+## Compatibility
+
+This version targets the OMP 19.x extension API (`@oh-my-pi/pi-coding-agent` and
+`@oh-my-pi/pi-tui`). Classic Pi (`@mariozechner/*`) is no longer supported by
+this branch; use 0.4.2 there.
 
 ## Features
 

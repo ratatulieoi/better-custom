@@ -55,14 +55,14 @@
     "yaml": "^2.9.0"
   },
   "peerDependencies": {
-    "@mariozechner/pi-coding-agent": "*",
-    "@mariozechner/pi-tui": "*"
+    "@oh-my-pi/pi-coding-agent": "*",
+    "@oh-my-pi/pi-tui": "*"
   },
   "peerDependenciesMeta": {
-    "@mariozechner/pi-coding-agent": {
+    "@oh-my-pi/pi-coding-agent": {
       "optional": true
     },
-    "@mariozechner/pi-tui": {
+    "@oh-my-pi/pi-tui": {
       "optional": true
     }
   },
