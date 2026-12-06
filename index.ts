@@ -1,6 +1,5 @@
 import * as CodingAgent from "@mariozechner/pi-coding-agent";
 import type { ExtensionAPI } from "@mariozechner/pi-coding-agent";
-import { Key, matchesKey, truncateToWidth } from "@mariozechner/pi-tui";
 import { execSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -42,12 +41,21 @@ type SelectItem = {
 type CommandContext = Parameters<Parameters<ExtensionAPI["registerCommand"]>[1]["handler"]>[1];
 
 const AGENT_DIR = CodingAgent.getAgentDir();
-const IS_OMP = "logger" in CodingAgent || /(^|[\\/])\.?omp([\\/]|$)/i.test(AGENT_DIR);
+const IS_OMP = "logger" in CodingAgent;
 // OMP prefers YAML and still accepts legacy JSON; normal Pi uses JSON only.
 const MODELS_JSON_PATH = (IS_OMP ? ["models.yml", "models.yaml", "models.json"] : ["models.json"])
 	.map((name) => join(AGENT_DIR, name))
 	.find(existsSync) ?? join(AGENT_DIR, IS_OMP ? "models.yml" : "models.json");
 const IS_YAML_CONFIG = /\.ya?ml$/i.test(MODELS_JSON_PATH);
+type PickerKey = { id?: string; text?: string };
+let readKey: (data: string) => PickerKey;
+let truncateToWidth: (text: string, width: number) => string;
+
+function plainInput(data: string): string | undefined {
+	const text = data.replace(/^\x1b\[200~|\x1b\[201~$/g, "");
+	return /[\x00-\x1f\x7f-\x9f]/.test(text) ? undefined : text;
+}
+
 const BUILTIN_PROVIDER_IDS = new Set([
 	"anthropic",
 	"openai",
@@ -247,6 +255,7 @@ async function selectOne(
 		let cursor = Math.max(0, Math.min(options?.initialIndex ?? 0, normalizedItems.length - 1));
 		let query = "";
 		let cachedLines: string[] | undefined;
+		let cachedWidth: number | undefined;
 		const maxVisible = 12;
 
 		function getVisibleItems() {
@@ -268,10 +277,11 @@ async function selectOne(
 
 		return {
 			render(width: number) {
-				if (cachedLines) return cachedLines;
+				if (cachedLines && cachedWidth === width) return cachedLines;
+				cachedWidth = width;
 
 				const visibleItems = getVisibleItems();
-				const safeWidth = Math.max(10, width);
+				const safeWidth = Math.max(1, width);
 				const lines: string[] = [];
 				const add = (line = "") => lines.push(truncateToWidth(line, safeWidth));
 				const border = theme.fg("accent", "─".repeat(safeWidth));
@@ -319,36 +329,37 @@ async function selectOne(
 			},
 			handleInput(data: string) {
 				const visibleItems = getVisibleItems();
-				if (matchesKey(data, Key.up)) {
+				const key = readKey(data);
+				if (key.id === "up") {
 					if (visibleItems.length === 0) return;
 					cursor = cursor === 0 ? visibleItems.length - 1 : cursor - 1;
 					refresh();
 					return;
 				}
-				if (matchesKey(data, Key.down)) {
+				if (key.id === "down") {
 					if (visibleItems.length === 0) return;
 					cursor = cursor === visibleItems.length - 1 ? 0 : cursor + 1;
 					refresh();
 					return;
 				}
-				if (matchesKey(data, Key.enter)) {
+				if (key.id === "enter") {
 					const item = visibleItems[cursor];
 					done(item?.value ?? null);
 					return;
 				}
-				if (matchesKey(data, Key.escape)) {
+				if (key.id === "escape") {
 					done(null);
 					return;
 				}
-				if (data === "\u007f" || data === "\b") {
+				if (key.id === "backspace") {
 					if (query.length > 0) {
 						query = query.slice(0, -1);
 						refresh();
 					}
 					return;
 				}
-				if (data >= " " && data !== "\u001b" && data !== "\r" && data !== "\n") {
-					query += data;
+				if (key.text) {
+					query += key.text;
 					cursor = 0;
 					refresh();
 				}
@@ -367,6 +378,7 @@ async function pickMany(
 		let query = "";
 		const selected = new Set<string>();
 		let cachedLines: string[] | undefined;
+		let cachedWidth: number | undefined;
 		const maxVisible = 12;
 
 		function getVisibleItems() {
@@ -388,10 +400,11 @@ async function pickMany(
 
 		return {
 			render(width: number) {
-				if (cachedLines) return cachedLines;
+				if (cachedLines && cachedWidth === width) return cachedLines;
+				cachedWidth = width;
 
 				const visibleItems = getVisibleItems();
-				const safeWidth = Math.max(10, width);
+				const safeWidth = Math.max(1, width);
 				const lines: string[] = [];
 				const add = (line = "") => lines.push(truncateToWidth(line, safeWidth));
 				const border = theme.fg("accent", "─".repeat(safeWidth));
@@ -442,19 +455,20 @@ async function pickMany(
 			},
 			handleInput(data: string) {
 				const visibleItems = getVisibleItems();
-				if (matchesKey(data, Key.up)) {
+				const key = readKey(data);
+				if (key.id === "up") {
 					if (visibleItems.length === 0) return;
 					cursor = cursor === 0 ? visibleItems.length - 1 : cursor - 1;
 					refresh();
 					return;
 				}
-				if (matchesKey(data, Key.down)) {
+				if (key.id === "down") {
 					if (visibleItems.length === 0) return;
 					cursor = cursor === visibleItems.length - 1 ? 0 : cursor + 1;
 					refresh();
 					return;
 				}
-				if (matchesKey(data, Key.ctrl("a"))) {
+				if (key.id === "ctrl+a") {
 					// Toggle every model in the current visible set (search-filtered):
 					// any unselected visible model -> select all visible; else clear all visible.
 					const anyUnselected = visibleItems.some((item) => !selected.has(item.value));
@@ -465,7 +479,7 @@ async function pickMany(
 					refresh();
 					return;
 				}
-				if (data === " ") {
+				if (key.id === "space") {
 					const value = visibleItems[cursor]?.value;
 					if (!value) return;
 					if (selected.has(value)) selected.delete(value);
@@ -473,23 +487,23 @@ async function pickMany(
 					refresh();
 					return;
 				}
-				if (matchesKey(data, Key.enter)) {
+				if (key.id === "enter") {
 					if (selected.size > 0) done(Array.from(selected));
 					return;
 				}
-				if (matchesKey(data, Key.escape)) {
+				if (key.id === "escape") {
 					done(null);
 					return;
 				}
-				if (data === "\u007f" || data === "\b") {
+				if (key.id === "backspace") {
 					if (query.length > 0) {
 						query = query.slice(0, -1);
 						refresh();
 					}
 					return;
 				}
-				if (data >= " " && data !== "\u001b" && data !== "\r" && data !== "\n") {
-					query += data;
+				if (key.text) {
+					query += key.text;
 					cursor = 0;
 					refresh();
 				}
@@ -1531,9 +1545,29 @@ async function collectModelIds(
 	}
 }
 
-export default function betterCustomWizard(pi: ExtensionAPI) {
+export default async function betterCustomWizard(pi: ExtensionAPI) {
+	if (IS_OMP) {
+		const { truncate } = await import("@oh-my-pi/pi-tui/text/width");
+		const { decodeKey } = await import("@oh-my-pi/pi-tui/driver/input/keys");
+		truncateToWidth = truncate;
+		readKey = (data) => {
+			const key = decodeKey(data, { kitty: false, backspaceIsCtrl: false });
+			if (key?.kind === "release") return {};
+			return { id: key?.id, text: key?.text ?? plainInput(data) };
+		};
+	} else {
+		// OMP rejects literal Pi TUI imports even in branches it never executes.
+		const piTuiPackage = "@mariozechner/pi-tui";
+		const tui = await import(piTuiPackage);
+		truncateToWidth = tui.truncateToWidth;
+		readKey = (data) => {
+			if (tui.isKeyRelease(data)) return {};
+			return { id: tui.parseKey(data), text: tui.decodeKittyPrintable(data) ?? plainInput(data) };
+		};
+	}
+
 	pi.registerCommand("better-custom", {
-		description: "Wizard for adding, editing, or deleting custom providers in ~/.pi/agent/models.json",
+		description: "Wizard for adding, editing, or deleting custom providers in the active models config",
 		handler: async (_args, ctx) => {
 			const action = await selectOne(ctx, "Better custom", ["Add provider", "Edit provider", "Delete provider"]);
 			if (!action) return;

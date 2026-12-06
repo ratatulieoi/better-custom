@@ -2,6 +2,13 @@
 
 A better way to add custom providers for Pi and Oh My Pi (OMP).
 
+## Compatibility
+
+Supports Pi and OMP 19.x from the same entry point. The extension uses the
+running host's keyboard and text-rendering helpers. Pi keeps its JSON config.
+OMP uses its own agent directory and preserves the existing config format.
+Neither host needs the other host's packages installed.
+
 ## Features
 
 - Add, edit, or delete custom providers from an interactive wizard
