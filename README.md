@@ -1,6 +1,6 @@
 # better-custom
 
-A better way to add custom providers for Pi and Oh My Pi (OMP).
+Manage custom providers and edit models in bulk in Pi and Oh My Pi (OMP).
 
 ## Compatibility
 
@@ -8,28 +8,6 @@ Supports Pi and OMP 19.x from the same entry point. The extension uses the
 running host's keyboard and text-rendering helpers. Pi keeps its JSON config.
 OMP uses its own agent directory and preserves the existing config format.
 Neither host needs the other host's packages installed.
-
-## Features
-
-- Add, edit, or delete custom providers from an interactive wizard
-- Supports:
-  - OpenAI-compatible endpoints
-  - Anthropic-compatible endpoints
-  - Ollama-compatible endpoints
-- Uses the running host's agent directory automatically
-  - Pi: `models.json`
-  - OMP: `models.yml` / `models.yaml`
-- API key modes:
-  - API key (stored verbatim in the active models config)
-  - none (writes a placeholder so the provider still loads)
-  - existing `$ENV` and `!command` keys are still resolved when re-probing
-- Auto-probe `/models` for OpenAI-compatible endpoints
-- Multi-select model picker for probed models
-- Unique provider names — the wizard refuses to overwrite an existing provider
-- Image input enabled by default (`input: ["text", "image"]`) so vision-capable
-  models receive images instead of having them silently dropped
-- Reasoning enabled by default at the `xhigh` ceiling for newly added models
-- Safe delete flow for whole providers or individual models
 
 ## Install
 
@@ -47,61 +25,90 @@ pi install https://github.com/ratatulieoi/better-custom
 
 ## Usage
 
-After installing, reload pi if needed, then run:
+Open the manager with `/better-custom`. Type a provider name or model ID to
+search across providers. For example, `/better-custom coder` starts with `coder`
+in the search field. Exact matches appear before fuzzy matches.
 
-```text
-/better-custom
-```
+Press **Enter** on a provider to see its models or on a model to edit it.
+Press **Tab** to rename or delete the provider, discover new models, or set a
+context window for all its models. Returning to a list restores your search,
+cursor and marks.
 
-The wizard can:
+### Keyboard shortcuts
 
-1. Add a provider
-2. Edit a provider
-3. Delete a provider
+| Key | Action in a list |
+| --- | --- |
+| `↑` / `↓` | Move one row, wrapping at the ends |
+| `PgUp` / `PgDn` | Move one page |
+| `Home` / `End` | Jump to the first or last match |
+| `Enter` / `→` | Open or confirm. No matches? Stay in the list. |
+| `Esc` / `←` | Go back one screen or close the manager at the provider list |
+| `Backspace` / `Ctrl+U` | Remove the last search character or clear the search |
+| `Tab` | Open provider actions |
+| `Ctrl+N` | Add a provider from the main list, or add model IDs inside a provider |
+| `F5` | Discover new models from the model list or provider actions |
+| `Space` | Mark or unmark one model |
+| `Ctrl+A` | Toggle all matching models, including matches off screen |
+| `Ctrl+X` | Clear all marks, including hidden ones |
+| `?` | Show or hide shortcuts for the current screen |
+
+### Edit several models
+
+1. Open a provider and type part of a model ID, such as `coder`.
+2. Press **Ctrl+A** to mark the matches. Use **Space** to adjust the selection.
+3. Press **Enter**. Choose a field, enter its new value and confirm the change.
+
+Changing the search keeps previously marked models. **Enter** edits all marked
+models, even those hidden by the current search. With no marks, it edits only
+the highlighted model. Deletion always requires confirmation.
+
+You can change reasoning, vision, context window, max output tokens, endpoint
+overrides and HTTP headers. Each edit changes one field. Use `0` to clear a token
+limit or `-` to clear an endpoint override or headers. A headers edit replaces
+the entire headers object for each selected model.
 
 ### Add a provider
 
-Guides you through:
+Press **Ctrl+N** in the provider list. Choose a style, enter the endpoint and
+choose a unique name. Enter an API key or select **No API key**. To go back
+without starting over, press **Esc**. Changing the endpoint clears the key and
+model selection so credentials don't go to a different server.
 
-- provider style (OpenAI / Anthropic / Ollama)
-- endpoint
-- provider name (must be unique)
-- API key method (API key or none)
-- model discovery (auto-probe `/models`) or manual model entry
+For OpenAI-compatible and Ollama endpoints, choose **Discover from /models**.
+Mark models with **Space** or **Ctrl+A**, then press **Enter** to add them.
+**Esc** cancels discovery. If the request fails or takes more than 15 seconds,
+you can retry or enter model IDs manually. For manual entry, paste one ID per
+line or separate IDs with commas. Anthropic-compatible providers use manual entry.
 
-Newly added models default to `input: ["text", "image"]` and `reasoning: true`
-at the `xhigh` ceiling. Tune any of this later via Edit provider.
+New models default to text and image input with reasoning enabled up to `xhigh`.
+Open `/model` to select a model after adding or renaming its provider.
 
-### Edit a provider
+### API keys for discovery
 
-Pick a provider, then choose:
+The add flow sends a typed key literally and stores it in plain text. For
+existing providers, the re-probe command reads the stored key as follows:
 
-- Re-probe for new models — query `/models` again and add ones not yet configured
-- Set context window (all models) — apply one `contextWindow` to every model
-- Edit per model — pick a model and edit a single field:
-  - Reasoning ceiling (`off` → `xhigh`)
-  - Vision (text+image vs text-only)
-  - Context window
-  - Max output tokens
-  - Headers / endpoint override (per-model `baseUrl` and JSON `headers`)
-  - Delete this model
-- Add models manually
-- Rename provider — change the provider name (key) in the active models config
+- **Pi:** `$DEMO_KEY` reads the environment variable. A bare `DEMO_KEY` is literal.
+- **OMP:** Use `DEMO_KEY` without a dollar sign. OMP checks the exact stored name
+  in the environment and falls back to the literal string. If only `DEMO_KEY` is
+  set, `$DEMO_KEY` stays literal. The manager warns you without rewriting the file.
+- **Both:** `!command` uses the command's output. The `dummy` and `ollama`
+  placeholders omit the Authorization header during discovery.
 
-Per-model edits change one field in place, so untouched fields (cost, headers,
-overrides) are preserved.
+## Reasoning settings
 
-### Delete a provider
+In `/better-custom`, select one or more models and choose **Reasoning**.
 
-Lists configured providers and removes the selected one after confirmation.
+- To set the highest level, choose `minimal`, `low`, `medium`, `high`, `xhigh` or
+  `max`. Older Pi versions stop at `xhigh`. Choose **Off** to disable reasoning.
+- To enable one level without changing the others, choose **Add or map a level**.
+  Select the level and enter the value your provider accepts. Leave the field
+  blank to use the default. If the selected models have different mappings,
+  a blank keeps each model's mapping.
 
-## How reasoning maps to pi
-
-pi exposes six thinking levels: `off, minimal, low, medium, high, xhigh`. When a
-model has `reasoning: true`, pi treats `minimal` through `high` as available.
-`xhigh` is opt-in and only unlocked when explicitly mapped, and any level set to
-`null` is removed. The wizard writes a `thinkingLevelMap` to unlock `xhigh` or to
-cap reasoning below `high`.
+For example, mapping `xhigh` to `max` sends `max` when you select `xhigh`. To
+get a separate `max` option, enable `max` itself. Pi stores these settings in
+`thinkingLevelMap`. OMP uses `thinking.efforts` and `thinking.effortMap`.
 
 ## Configuration
 
@@ -111,11 +118,6 @@ kept in their current format. A fresh OMP config is created as `models.yml`;
 normal Pi continues to use `models.json`.
 
 Saving YAML rewrites its formatting and does not preserve comments.
-
-## Files
-
-- `index.ts` — extension entry point
-- `package.json` — pi package manifest
 
 ## License
 

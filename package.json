@@ -1,7 +1,7 @@
 {
   "name": "better-custom",
-  "version": "0.4.3",
-  "description": "Pi and Oh My Pi extension for managing custom providers through an interactive wizard.",
+  "version": "0.4.4",
+  "description": "Search custom providers, discover models, and edit model settings in bulk in Pi and Oh My Pi.",
   "type": "module",
   "keywords": [
     "pi-package",
@@ -35,6 +35,12 @@
   },
   "files": [
     "index.ts",
+    "config.ts",
+    "host.ts",
+    "models.ts",
+    "picker.ts",
+    "probe.ts",
+    "providers.ts",
     "README.md",
     "LICENSE"
   ],
@@ -55,12 +61,16 @@
     "yaml": "^2.9.0"
   },
   "peerDependencies": {
+    "@mariozechner/pi-ai": "*",
     "@mariozechner/pi-coding-agent": "*",
     "@mariozechner/pi-tui": "*",
     "@oh-my-pi/pi-coding-agent": "^19.0.0",
     "@oh-my-pi/pi-tui": "^19.0.0"
   },
   "peerDependenciesMeta": {
+    "@mariozechner/pi-ai": {
+      "optional": true
+    },
     "@mariozechner/pi-coding-agent": {
       "optional": true
     },
@@ -76,6 +86,6 @@
   },
   "scripts": {
     "build": "echo 'No build step required'",
-    "check": "node --check index.ts"
+    "check": "node --check index.ts && node --check config.ts && node --check host.ts && node --check models.ts && node --check picker.ts && node --check probe.ts && node --check providers.ts"
   }
 }
