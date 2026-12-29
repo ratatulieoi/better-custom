@@ -89,12 +89,43 @@ one per line or separated by commas.
 Open a row to exclude it or choose an API manually. **Test selected** is
 optional. After confirmation it sends a short prompt (up to 64 output tokens
 per request). Requests may cost money. A successful test verifies only that
-prompt, not an entire host session, tools, vision or reasoning. In particular,
-OMP may use Bearer authentication for a custom Messages server where the test
-uses `x-api-key`. Custom headers or cross-origin overrides require manual review.
+prompt, not an entire host session, tools, vision or reasoning. For a custom
+Messages server, OMP uses Bearer authentication while Pi uses `x-api-key`.
+Cross-origin overrides and custom authentication require manual review.
 
 Testing never saves. Confirm **Apply selected** to write the selected routes,
 then open `/model` to reselect a model.
+
+### Metadata headers
+
+Use **Headers…** on the add-provider model step and in **Review API matches**
+(for selected rows or an individual row) to select request metadata
+profiles for discovery, inference and minimal tests.
+
+- **Modes:** **Auto Match** tries the current headers first, then approved
+  metadata profiles that apply to the operation. Choose **Default** or a named
+  profile to lock it. Adding another profile keeps the lock. The menu shows
+  the effective GET and POST modes separately. A successful **Both** profile
+  is suggested first for POST, but discovery does not verify inference.
+- **Review:** Shared changes skip excluded rows and individual overrides.
+  Choose **Use shared profiles** on a row to rejoin shared changes. A conflicting
+  locked profile skips that model; choose another profile on the row to retry.
+- **Profiles:** You can keep at most 3 profiles per scope including **Default**: Default
+  plus up to two named profiles. Add one from the `X-Project-Id` or
+  `X-Client-Name` preset, or enter custom safe JSON.
+- **Scope:** Each named profile applies to **Discovery only**, **Inference
+  only** or **Both**. Removing inference metadata in review preserves discovery settings.
+- **Safe metadata only:** Only literal, non-secret string metadata is accepted,
+  and values are saved as plain text on Apply. Do not put API keys, tokens,
+  cookies, credentials or other secrets in a profile; secret-like or invalid
+  headers are rejected.
+- **Request limits:** Discovery uses at most 6 GET requests. Minimal testing
+  uses at most 8 POST requests per tested model.
+
+On observed Pi 0.80.7 and OMP 19.8.15, all four APIs forwarded nonconflicting
+provider and model metadata. Conflicting headers are blocked for all APIs
+because Gemini collisions are not reliably overridden; they are never
+overwritten or guessed.
 
 ### API keys for discovery and testing
 

@@ -5,6 +5,8 @@ import {
 } from "./config.ts";
 import { editText, inputKey, IS_OMP, type CommandContext } from "./host.ts";
 import { reviewMatches } from "./match.ts";
+import { editProfiles, profileLabel } from "./header-menu.ts";
+import type { HeaderDraft, HeaderProfile } from "./headers.ts";
 import { menu, pick, type Position } from "./picker.ts";
 import { probeModels, type ProbeKey } from "./probe.ts";
 import { INVALID_BASE, isProviderApi, type ListedModel, type Route } from "./routing.ts";
@@ -62,10 +64,10 @@ export async function deleteProvider(ctx: CommandContext, id: string) {
 	return true;
 }
 
-type ModelDraft = { selected: Set<string>; position: Position; manual: string };
+type ModelDraft = { selected: Set<string>; position: Position; manual: string; headers: HeaderDraft };
 
 function modelDraft(): ModelDraft {
-	return { selected: new Set(), position: {}, manual: "" };
+	return { selected: new Set(), position: {}, manual: "", headers: { profiles: [] } };
 }
 
 async function manualModels(ctx: CommandContext, draft: ModelDraft, title: string) {
@@ -79,7 +81,7 @@ async function manualModels(ctx: CommandContext, draft: ModelDraft, title: strin
 	}
 }
 
-type DiscoveryResult = { models: ListedModel[]; listBase?: string };
+type DiscoveryResult = { models: ListedModel[]; listBase?: string; profile?: HeaderProfile };
 
 function manualResult(ids: string[]): DiscoveryResult {
 	return { models: ids.map((id) => ({ id })) };
@@ -87,7 +89,7 @@ function manualResult(ids: string[]): DiscoveryResult {
 
 async function chooseModels(
 	ctx: CommandContext, id: string, source: "manual" | "probe", draft: ModelDraft,
-	route: Route, key: ProbeKey, existing = new Set<string>(),
+	provider: Provider, key: ProbeKey, existing: Set<string>,
 ): Promise<DiscoveryResult | null> {
 	if (source === "manual") {
 		const ids = await manualModels(ctx, draft, id);
@@ -96,7 +98,7 @@ async function chooseModels(
 	while (true) {
 		let discovery: DiscoveryResult;
 		try {
-			const probed = await probeModels(ctx, route, key);
+			const probed = await probeModels(ctx, probeRoute(provider), key, draft.headers, provider);
 			if (!probed) return null;
 			if (!probed.models.length) throw new Error("The endpoint returned no models.");
 			discovery = probed;
@@ -106,10 +108,17 @@ async function chooseModels(
 			while (true) {
 				const action = await menu(ctx, `Discovery failed · ${id}`, [
 					{ value: "retry", label: "Try again" },
+					{ value: "headers", label: "Edit headers & retry" },
 					{ value: "manual", label: "Add models manually" },
 				], position);
 				if (!action) return null;
 				if (action === "retry") break;
+				if (action === "headers") {
+					const next = await editProfiles(ctx, draft.headers);
+					if (!next) continue;
+					draft.headers = next;
+					break;
+				}
 				const manual = await manualModels(ctx, draft, id);
 				if (manual) return manualResult(manual);
 			}
@@ -131,7 +140,7 @@ async function chooseModels(
 		if (!picked) return null;
 		return {
 			models: [...draft.selected].map((value) => available.get(value)!),
-			listBase: discovery.listBase,
+			listBase: discovery.listBase, profile: discovery.profile,
 		};
 	}
 }
@@ -142,21 +151,26 @@ async function selectAddition(
 ) {
 	const existing = new Set(modelsOf(provider).map(modelIdOf));
 	while (true) {
-		const result = await chooseModels(ctx, id, source, draft, probeRoute(provider), key, existing);
+		const result = await chooseModels(ctx, id, source, draft, provider, key, existing);
 		if (!result) return null;
 		const fresh = result.models.filter((model) => !existing.has(model.id));
 		if (!fresh.length) {
 			ctx.ui.notify("All selected models already exist.", "info");
 			return null;
 		}
-		const action = await menu(ctx, `Add ${fresh.length} models · ${id}`, [
-			{ value: "quick", label: "Add with current defaults", detail: "Vision and reasoning up to xhigh · no test" },
-			{ value: "review", label: "Review API matches", detail: "Choose an API and endpoint per model · testing optional" },
-		]);
-		if (action === "quick") return { ids: fresh.map((model) => model.id) };
-		if (action !== "review") continue;
-		const matches = await reviewMatches(ctx, provider, fresh, key, result.listBase, id, ollama);
-		if (matches) return { matches };
+		while (true) {
+			const action = await menu(ctx, `Add ${fresh.length} models · ${id}`, [
+				{ value: "quick", label: "Add with current defaults", detail: "Vision and reasoning up to xhigh · no test" },
+				{ value: "review", label: "Review API matches", detail: "Choose an API and endpoint per model · testing optional" },
+			]);
+			if (action === "quick") {
+				if (draft.headers.profiles.length && !(await ctx.ui.confirm("Discard draft headers?", "Quick add does not save metadata profiles."))) continue;
+				return { ids: fresh.map((model) => model.id) };
+			}
+			if (action !== "review") break;
+			const matches = await reviewMatches(ctx, provider, fresh, key, result.listBase, id, ollama, draft.headers, result.profile);
+			if (matches) return { matches };
+		}
 	}
 }
 
@@ -253,13 +267,14 @@ export async function addProvider(ctx: CommandContext): Promise<string | null> {
 				{ value: "none", label: "No API key", detail: `Save the placeholder "${style === "ollama" ? "ollama" : "dummy"}"` },
 			], authPosition);
 			if (!choice) { step = "name"; continue; }
-			if (choice !== auth) key = "";
+			if (choice !== auth) { key = ""; draft = modelDraft(); }
 			auth = choice === "literal" ? "literal" : "none";
 			step = auth === "literal" ? "key" : "models";
 		} else if (step === "key") {
 			const title = key ? "API key (blank keeps your previous entry)" : "API key (saved as plain text)";
 			const input = await inputKey(ctx, title);
 			if (input === undefined) { step = "auth"; continue; }
+			if (input.trim() && input.trim() !== key) draft = modelDraft();
 			key = input.trim() || key;
 			if (!key) { ctx.ui.notify("Enter a key or go back and select No API key.", "warning"); continue; }
 			step = "models";
@@ -267,7 +282,12 @@ export async function addProvider(ctx: CommandContext): Promise<string | null> {
 			const choice = await menu(ctx, `5/5 · Models · ${id}`, [
 				{ value: "probe", label: "Discover from /models", detail: endpoint },
 				{ value: "manual", label: "Add models manually", detail: "Type or paste a list of model IDs" },
+				{ value: "headers", label: "Headers…", suffix: profileLabel(draft.headers) },
 			], method);
+			if (choice === "headers") {
+				draft.headers = await editProfiles(ctx, draft.headers) ?? draft.headers;
+				continue;
+			}
 			step = !choice ? auth === "literal" ? "key" : "auth" : choice === "manual" ? "manual" : "probe";
 		} else {
 			const token = auth === "literal" ? key : "";

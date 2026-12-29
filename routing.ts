@@ -1,4 +1,5 @@
 import type { ProviderApi } from "./config.ts";
+import type { HeaderDraft, HeaderProfile, Metadata } from "./headers.ts";
 
 export type Route = { api: ProviderApi; baseUrl: string };
 export const INVALID_BASE = "Enter a base URL without credentials, query or fragment.";
@@ -151,6 +152,12 @@ export type MatchRow = {
 	include: boolean;
 	manual?: boolean;
 	blocked?: boolean;
+	draft: HeaderDraft;
+	savedHeaders: Metadata;
+	headerOverride?: boolean;
+	conflict?: boolean;
+	profiles: HeaderProfile[];
+	profile: HeaderProfile;
 };
 
 function safeGoogleId(id: string) {

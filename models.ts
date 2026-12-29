@@ -239,10 +239,10 @@ export async function editModels(ctx: CommandContext, id: string, ids: Set<strin
 				ctx.ui.notify("Provider changed. Review the models again.", "error");
 				continue;
 			}
-			const picks = new Map(rows.map((row) => [row.model.id, row.chosen]));
+			const picks = new Map(rows.map((row) => [row.model.id, row]));
 			provider.models = modelsOf(provider).map((entry) => {
-				const route = picks.get(modelIdOf(entry));
-				return route ? applyMatch(asModel(entry), provider, route) : entry;
+				const row = picks.get(modelIdOf(entry));
+				return row ? applyMatch(asModel(entry), provider, row) : entry;
 			});
 			try {
 				config.providers[id] = provider;

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { AGENT_DIR, IS_OMP } from "./host.ts";
-import { addDefaultScheme, isProviderApi, routeFor, type MatchRow, type Route } from "./routing.ts";
+import { addDefaultScheme, isProviderApi, routeFor, type MatchRow } from "./routing.ts";
 
 export type ProviderApi = "openai-completions" | "openai-responses" | "anthropic-messages" | "google-generative-ai";
 export type ProviderStyle = "openai" | "responses" | "anthropic" | "gemini" | "ollama";
@@ -173,8 +173,13 @@ export function unchangedProvider(config: ModelsConfig, id: string, snapshot: Pr
 	return requireProvider(config, id);
 }
 
-export function applyMatch(model: Model, provider: Provider, route: Route): Model {
+export function applyMatch(model: Model, provider: Provider, row: MatchRow): Model {
+	const route = row.chosen;
 	const result = { ...model };
+	if (!row.blocked) {
+		const additions = Object.entries(row.profile.headers).filter(([name]) => !Object.hasOwn(row.savedHeaders, name));
+		if (additions.length) result.headers = { ...model.headers, ...Object.fromEntries(additions) };
+	}
 	if (route.api === provider.api) delete result.api;
 	else result.api = route.api;
 	if (route.baseUrl === provider.baseUrl) delete result.baseUrl;
@@ -182,8 +187,9 @@ export function applyMatch(model: Model, provider: Provider, route: Route): Mode
 	return result;
 }
 
-export function matchedModel(provider: Provider, { model, chosen }: MatchRow): Model {
-	const result = applyMatch({ id: model.id, input: model.input ?? ["text"], reasoning: false }, provider, chosen);
+export function matchedModel(provider: Provider, row: MatchRow): Model {
+	const { model } = row;
+	const result = applyMatch({ id: model.id, input: model.input ?? ["text"], reasoning: false }, provider, row);
 	if (model.reasoning === true) applyReasoning(result, { level: "high" }, provider.api);
 	return result;
 }

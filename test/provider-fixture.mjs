@@ -8,6 +8,8 @@ const chat = "/team/v1/chat/completions";
 const responses = "/team/v1/responses";
 const messages = "/team/v1/messages";
 const google = /^\/team\/v1beta\/models\/([a-zA-Z0-9._-]+):streamGenerateContent$/;
+const metadataModels = "/metadata/v1/models";
+const metadataChat = "/metadata/v1/chat/completions";
 let requests = 0;
 
 function authKind(headers) {
@@ -34,15 +36,32 @@ const server = createServer(async (req, res) => {
 		}
 	}
 	const count = ++requests;
-	console.log(JSON.stringify({ count, method: req.method, path: pathname, auth, id }));
+	const log = { count, method: req.method, path: pathname, auth, id };
+	if (pathname.startsWith("/metadata/")) {
+		log.project = req.headers["x-project-id"] !== undefined;
+		log.client = req.headers["x-client-name"] !== undefined;
+	}
+	console.log(JSON.stringify(log));
 	if (req.method === "GET") {
+		if (pathname === metadataModels) {
+			if (auth !== "Bearer") return reply(401);
+			return req.headers["x-project-id"] === "project"
+				? reply(200, { data: [{ id: "alpha" }, { id: "beta" }] }) : reply(400);
+		}
 		if (pathname === "/team/v1/models") return auth === "Messages" ? reply(200, { data }) : reply(401);
 		if (pathname === "/team/v1beta/models") return auth === "Google"
 			? reply(200, { models: [{ name: "models/gemini-x", displayName: "Gemini" }] }) : reply(401);
 		return reply(404);
 	}
+	if (req.method === "POST" && pathname === metadataChat) {
+		if (auth !== "Bearer") return reply(401);
+		if (id !== "alpha" && id !== "beta") return reply(404);
+		if (req.headers["x-client-name"] !== id) return reply(400);
+		return stream({ choices: [{ delta: { content: "OK" } }] });
+	}
 	if (req.method !== "POST" || (!native && ![chat, responses, messages].includes(pathname))) return reply(404);
-	if (auth !== (native ? "Google" : pathname === messages ? "Messages" : "Bearer")) return reply(401);
+	const accepted = native ? auth === "Google" : pathname === messages ? auth === "Messages" || auth === "Bearer" : auth === "Bearer";
+	if (!accepted) return reply(401);
 	if (id === "limit") return reply(429);
 	if (id === "empty") return reply(200);
 	if (id === "slow") {
