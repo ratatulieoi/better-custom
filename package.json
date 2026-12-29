@@ -37,10 +37,12 @@
     "index.ts",
     "config.ts",
     "host.ts",
+    "match.ts",
     "models.ts",
     "picker.ts",
     "probe.ts",
     "providers.ts",
+    "routing.ts",
     "README.md",
     "LICENSE"
   ],

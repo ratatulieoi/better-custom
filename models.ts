@@ -1,8 +1,10 @@
 import {
-	applyReasoning, asModel, enabledLevels, loadModelsConfig, modelIdOf, modelsOf, providerValue, readModelOptions,
-	REASONING_LEVELS, requireProvider, saveModelsConfig, type Model, type Provider, type ReasoningLevel, type ReasoningSetting,
+	applyMatch, applyReasoning, asModel, enabledLevels, loadModelsConfig, modelIdOf, modelsOf, providerValue, readModelOptions,
+	REASONING_LEVELS, requireProvider, saveModelsConfig, unchangedProvider, type Model, type Provider, type ReasoningLevel,
+	type ReasoningSetting,
 } from "./config.ts";
 import { editText, IS_OMP, supportsMaxReasoning, type CommandContext } from "./host.ts";
+import { reviewMatches } from "./match.ts";
 import { menu, type Item, type Position } from "./picker.ts";
 
 type Change = { description: string; apply(model: Model, api?: string): void };
@@ -14,7 +16,7 @@ export function modelItems(provider: Provider): Item[] {
 		if (!id) continue;
 		const model = asModel(entry);
 		const options = readModelOptions(model);
-		const details = [];
+		const details = [model.api ?? provider.api ?? "custom"];
 		if (options.reasoning !== "off") details.push(`reasoning:${options.reasoning}`);
 		if (options.vision) details.push("vision");
 		if (model.contextWindow) details.push(`context ${model.contextWindow}`);
@@ -203,7 +205,8 @@ async function saveChange(ctx: CommandContext, id: string, ids: Set<string>, cha
 export async function editModels(ctx: CommandContext, id: string, ids: Set<string>, contextOnly = false) {
 	const position: Position = {};
 	while (ids.size) {
-		const models = targets(requireProvider(loadModelsConfig(), id), ids);
+		const snapshot = requireProvider(loadModelsConfig(), id);
+		const models = targets(snapshot, ids);
 		const fields = [
 			{ value: "reasoning", label: "Reasoning", suffix: shared(models, (m) => readModelOptions(m).reasoning) },
 			{ value: "vision", label: "Vision", suffix: shared(models, (m) => readModelOptions(m).vision ? "on" : "off") },
@@ -211,6 +214,7 @@ export async function editModels(ctx: CommandContext, id: string, ids: Set<strin
 			{ value: "maxTokens", label: "Max output tokens", suffix: shared(models, (m) => String(m.maxTokens ?? "unset")) },
 			{ value: "baseUrl", label: "Endpoint override", suffix: shared(models, (m) => m.baseUrl ? "set" : "unset") },
 			{ value: "headers", label: "HTTP headers", suffix: shared(models, (m) => m.headers ? "set" : "unset") },
+			...(contextOnly ? [] : [{ value: "match", label: "Match API & endpoint", suffix: "Per model" }]),
 			{ value: "delete", label: ids.size === 1 ? "Delete model" : `Delete ${ids.size} models`, danger: true },
 		];
 		const title = ids.size === 1 ? `${id} / ${modelIdOf(models[0])}` : `${ids.size} selected · ${id}`;
@@ -218,6 +222,35 @@ export async function editModels(ctx: CommandContext, id: string, ids: Set<strin
 		if (!field) return;
 		if (field === "delete") {
 			if (await saveChange(ctx, id, ids, "delete")) return;
+			continue;
+		}
+		if (field === "match") {
+			const rows = await reviewMatches(
+				ctx, snapshot, models.map((m) => ({ id: modelIdOf(m) })),
+				{ mode: "stored", value: snapshot.apiKey }, undefined, id,
+			);
+			if (!rows) continue;
+			const config = loadModelsConfig();
+			let provider: Provider;
+			try {
+				provider = { ...unchangedProvider(config, id, snapshot) };
+				targets(provider, ids);
+			} catch {
+				ctx.ui.notify("Provider changed. Review the models again.", "error");
+				continue;
+			}
+			const picks = new Map(rows.map((row) => [row.model.id, row.chosen]));
+			provider.models = modelsOf(provider).map((entry) => {
+				const route = picks.get(modelIdOf(entry));
+				return route ? applyMatch(asModel(entry), provider, route) : entry;
+			});
+			try {
+				config.providers[id] = provider;
+				saveModelsConfig(config);
+				ctx.ui.notify(`Updated ${picks.size} ${picks.size === 1 ? "model" : "models"}. Open /model to select them again.`, "info");
+			} catch (error) {
+				ctx.ui.notify(error instanceof Error ? error.message : "Could not save models.", "error");
+			}
 			continue;
 		}
 		const current = fields.find((f) => f.value === field)?.suffix ?? "unset";

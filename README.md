@@ -74,16 +74,29 @@ choose a unique name. Enter an API key or select **No API key**. To go back
 without starting over, press **Esc**. Changing the endpoint clears the key and
 model selection so credentials don't go to a different server.
 
-For OpenAI-compatible and Ollama endpoints, choose **Discover from /models**.
-Mark models with **Space** or **Ctrl+A**, then press **Enter** to add them.
-**Esc** cancels discovery. If the request fails or takes more than 15 seconds,
-you can retry or enter model IDs manually. For manual entry, paste one ID per
-line or separate IDs with commas. Anthropic-compatible providers use manual entry.
+**Discover from /models** lists IDs without sending a prompt. It works with
+OpenAI Chat and Responses, Claude Messages, Gemini native and Ollama. Mark
+models with **Space** or **Ctrl+A**, then press **Enter**. **Esc** cancels.
+If discovery fails or takes more than 15 seconds, retry or enter IDs manually,
+one per line or separated by commas.
 
-New models default to text and image input with reasoning enabled up to `xhigh`.
-Open `/model` to select a model after adding or renaming its provider.
+- **Add with current defaults** enables images and reasoning up to `xhigh`.
+- **Review API matches** suggests a route per model. New models start with
+  text input and reasoning off unless the list explicitly reports images or
+  reasoning (up to `high`). For existing models, use **Match API & endpoint**
+  in the editor. This changes only routing, not capabilities or other settings.
 
-### API keys for discovery
+Open a row to exclude it or choose an API manually. **Test selected** is
+optional. After confirmation it sends a short prompt (up to 64 output tokens
+per request). Requests may cost money. A successful test verifies only that
+prompt, not an entire host session, tools, vision or reasoning. In particular,
+OMP may use Bearer authentication for a custom Messages server where the test
+uses `x-api-key`. Custom headers or cross-origin overrides require manual review.
+
+Testing never saves. Confirm **Apply selected** to write the selected routes,
+then open `/model` to reselect a model.
+
+### API keys for discovery and testing
 
 The add flow sends a typed key literally and stores it in plain text. For
 existing providers, the re-probe command reads the stored key as follows:
@@ -93,7 +106,7 @@ existing providers, the re-probe command reads the stored key as follows:
   in the environment and falls back to the literal string. If only `DEMO_KEY` is
   set, `$DEMO_KEY` stays literal. The manager warns you without rewriting the file.
 - **Both:** `!command` uses the command's output. The `dummy` and `ollama`
-  placeholders omit the Authorization header during discovery.
+  placeholders omit the key during discovery and testing.
 
 ## Reasoning settings
 

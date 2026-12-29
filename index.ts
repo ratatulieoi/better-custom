@@ -77,7 +77,7 @@ async function manage(ctx: CommandContext, search: string) {
 		const { providers } = loadModelsConfig();
 		const ids = Object.keys(providers).sort((a, b) => a.localeCompare(b));
 		const entries = ids.map((id) => providerRow(id, providers[id]));
-		entries.push({ value: "add", label: "+ Add provider", detail: "OpenAI, Anthropic or Ollama compatible", searchText: "" });
+		entries.push({ value: "add", label: "+ Add provider", detail: "OpenAI Chat or Responses, Claude Messages, Gemini native or Ollama", searchText: "" });
 		const choice = await pick(ctx, "Better custom · Providers", entries, {
 			mode: "providers", position: home,
 			// A model hit goes straight to its editor, even across providers.

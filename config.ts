@@ -2,9 +2,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { AGENT_DIR, IS_OMP } from "./host.ts";
+import { addDefaultScheme, isProviderApi, routeFor, type MatchRow, type Route } from "./routing.ts";
 
-export type ProviderApi = "openai-completions" | "anthropic-messages";
-export type ProviderStyle = "openai" | "anthropic" | "ollama";
+export type ProviderApi = "openai-completions" | "openai-responses" | "anthropic-messages" | "google-generative-ai";
+export type ProviderStyle = "openai" | "responses" | "anthropic" | "gemini" | "ollama";
 export const REASONING_LEVELS = ["minimal", "low", "medium", "high", "xhigh", "max"] as const;
 export type ReasoningLevel = (typeof REASONING_LEVELS)[number];
 export type ReasoningSetting = {
@@ -35,12 +36,17 @@ export type Model = {
 	maxTokens?: number;
 	baseUrl?: string;
 	headers?: Record<string, string>;
+	auth?: string;
+	authHeader?: boolean;
 	api?: string;
 };
 export type Provider = {
 	api?: string;
 	baseUrl?: string;
 	apiKey?: string;
+	auth?: string;
+	headers?: Record<string, string>;
+	authHeader?: boolean;
 	models?: (string | Model)[];
 	compat?: Record<string, unknown>;
 };
@@ -106,59 +112,8 @@ export function saveModelsConfig(config: ModelsConfig) {
 	writeFileSync(MODELS_PATH, `${content.trimEnd()}\n`, "utf8");
 }
 
-function hasExplicitScheme(input: string): boolean {
-	return /^[a-z]+:\/\//i.test(input.trim());
-}
-
-function addDefaultScheme(input: string): string {
-	if (hasExplicitScheme(input)) return input;
-	const lower = input.toLowerCase();
-	const isLocal =
-		lower.startsWith("localhost") ||
-		lower.startsWith("127.") ||
-		lower.startsWith("0.0.0.0") ||
-		lower.startsWith("10.") ||
-		lower.startsWith("192.168.") ||
-		lower.startsWith("172.16.") ||
-		lower.startsWith("172.17.") ||
-		lower.startsWith("172.18.") ||
-		lower.startsWith("172.19.") ||
-		lower.startsWith("172.20.") ||
-		lower.startsWith("172.21.") ||
-		lower.startsWith("172.22.") ||
-		lower.startsWith("172.23.") ||
-		lower.startsWith("172.24.") ||
-		lower.startsWith("172.25.") ||
-		lower.startsWith("172.26.") ||
-		lower.startsWith("172.27.") ||
-		lower.startsWith("172.28.") ||
-		lower.startsWith("172.29.") ||
-		lower.startsWith("172.30.") ||
-		lower.startsWith("172.31.") ||
-		lower.startsWith("[");
-	return `${isLocal ? "http" : "https"}://${input}`;
-}
-
-function stripSuffix(pathname: string, suffix: string): string {
-	return pathname.endsWith(suffix) ? pathname.slice(0, -suffix.length) || "/" : pathname;
-}
-
 export function normalizeEndpoint(input: string, api: ProviderApi): string {
-	const url = new URL(addDefaultScheme(input.trim()));
-	let pathname = url.pathname.replace(/\/+$/, "") || "/";
-
-	if (api === "openai-completions") {
-		pathname = stripSuffix(pathname, "/chat/completions");
-		pathname = stripSuffix(pathname, "/responses");
-		pathname = stripSuffix(pathname, "/completions");
-		pathname = stripSuffix(pathname, "/models");
-	} else {
-		pathname = stripSuffix(pathname, "/messages");
-	}
-
-	pathname = pathname === "/" ? "" : pathname;
-	const port = url.port ? `:${url.port}` : "";
-	return `${url.protocol}//${url.hostname}${port}${pathname}`;
+	return routeFor(input, api).baseUrl;
 }
 
 export function slugify(value: string): string {
@@ -179,7 +134,7 @@ export function suggestProviderId(endpoint: string): string {
 function normalizeStoredEndpoint(provider: Provider): string {
 	const endpoint = typeof provider?.baseUrl === "string" ? provider.baseUrl.trim() : "";
 	if (!endpoint) return "";
-	const api: ProviderApi = provider?.api === "anthropic-messages" ? "anthropic-messages" : "openai-completions";
+	const api = isProviderApi(provider.api) ? provider.api : "openai-completions";
 	try {
 		return normalizeEndpoint(endpoint, api);
 	} catch {
@@ -211,6 +166,28 @@ export function requireProvider(config: ModelsConfig, id: string): Provider {
 	return config.providers[id];
 }
 
+export function unchangedProvider(config: ModelsConfig, id: string, snapshot: Provider): Provider {
+	if (!Object.hasOwn(config.providers, id) || JSON.stringify(config.providers[id]) !== JSON.stringify(snapshot)) {
+		throw new Error("Provider changed. Review the models again.");
+	}
+	return requireProvider(config, id);
+}
+
+export function applyMatch(model: Model, provider: Provider, route: Route): Model {
+	const result = { ...model };
+	if (route.api === provider.api) delete result.api;
+	else result.api = route.api;
+	if (route.baseUrl === provider.baseUrl) delete result.baseUrl;
+	else result.baseUrl = route.baseUrl;
+	return result;
+}
+
+export function matchedModel(provider: Provider, { model, chosen }: MatchRow): Model {
+	const result = applyMatch({ id: model.id, input: model.input ?? ["text"], reasoning: false }, provider, chosen);
+	if (model.reasoning === true) applyReasoning(result, { level: "high" }, provider.api);
+	return result;
+}
+
 export function newModel(id: string, api?: string): Model {
 	const model: Model = { id, input: ["text", "image"] };
 	applyReasoning(model, { level: "xhigh" }, api);
@@ -224,6 +201,7 @@ export function buildProvider(style: ProviderStyle, api: ProviderApi, baseUrl: s
 		apiKey: key || (style === "ollama" ? "ollama" : "dummy"),
 		models: ids.map((id) => newModel(id, api)),
 	};
+	if (IS_OMP && api === "anthropic-messages") provider.auth = "apiKey";
 	if (style === "ollama") provider.compat = { supportsDeveloperRole: false, supportsReasoningEffort: false };
 	return provider;
 }
