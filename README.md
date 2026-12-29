@@ -72,18 +72,63 @@ the entire headers object for each selected model.
 Press **Ctrl+N** in the provider list. Choose a style, enter the endpoint and
 choose a unique name. Enter an API key or select **No API key**. To go back
 without starting over, press **Esc**. Changing the endpoint clears the key and
-model selection so credentials don't go to a different server.
+model selection so credentials don't go to a different server. Changing the key
+or authentication mode also clears draft profiles and model selections.
 
-For OpenAI-compatible and Ollama endpoints, choose **Discover from /models**.
-Mark models with **Space** or **Ctrl+A**, then press **Enter** to add them.
-**Esc** cancels discovery. If the request fails or takes more than 15 seconds,
-you can retry or enter model IDs manually. For manual entry, paste one ID per
-line or separate IDs with commas. Anthropic-compatible providers use manual entry.
+**Discover from /models** lists IDs without sending a prompt. It works with
+OpenAI Chat and Responses, Claude Messages, Gemini native and Ollama. Mark
+models with **Space** or **Ctrl+A**, then press **Enter**. **Esc** cancels.
+If discovery fails or takes more than 15 seconds, retry or enter IDs manually,
+one per line or separated by commas.
 
-New models default to text and image input with reasoning enabled up to `xhigh`.
-Open `/model` to select a model after adding or renaming its provider.
+- **Add with current defaults** enables images and reasoning up to `xhigh`.
+- **Review API matches** suggests a route per model. New models start with
+  text input and reasoning off unless the list explicitly reports images or
+  reasoning (up to `high`). For existing models, use **Match API & endpoint**
+  in the editor. This changes only routing, not capabilities or other settings.
 
-### API keys for discovery
+Open a row to exclude it or choose an API manually. **Test selected** is
+optional. After confirmation it sends a short prompt (up to 64 output tokens
+per request). Requests may cost money. A successful test verifies only that
+prompt, not an entire host session, tools, vision or reasoning. For a custom
+Messages server, OMP uses Bearer authentication while Pi uses `x-api-key`.
+Cross-origin overrides and custom authentication require manual review.
+
+Testing never saves. Confirm **Apply selected** to write the selected routes,
+then open `/model` to reselect a model.
+
+### Metadata headers
+
+Use **Headers…** on the add-provider model step and in **Review API matches**
+(for selected rows or an individual row) to select request metadata
+profiles for discovery, inference and minimal tests.
+
+- **Modes:** **Auto Match** tries the current headers first, then approved
+  metadata profiles that apply to the operation. Choose **Default** or a named
+  profile to lock it. Adding another profile keeps the lock. The menu shows
+  the effective GET and POST modes separately. A successful **Both** profile
+  is suggested first for POST, but discovery does not verify inference.
+- **Review:** Shared changes skip excluded rows and individual overrides.
+  Choose **Use shared profiles** on a row to rejoin shared changes. A conflicting
+  locked profile skips that model; choose another profile on the row to retry.
+- **Profiles:** You can keep at most 3 profiles per scope including **Default**: Default
+  plus up to two named profiles. Add one from the `X-Project-Id` or
+  `X-Client-Name` preset, or enter custom safe JSON.
+- **Scope:** Each named profile applies to **Discovery only**, **Inference
+  only** or **Both**. Removing inference metadata in review preserves discovery settings.
+- **Safe metadata only:** Only literal, non-secret string metadata is accepted,
+  and values are saved as plain text on Apply. Do not put API keys, tokens,
+  cookies, credentials or other secrets in a profile; secret-like or invalid
+  headers are rejected.
+- **Request limits:** Discovery uses at most 6 GET requests. Minimal testing
+  uses at most 8 POST requests per tested model.
+
+On observed Pi 0.80.7 and OMP 19.8.15, all four APIs forwarded nonconflicting
+provider and model metadata. Conflicting headers are blocked for all APIs
+because Gemini collisions are not reliably overridden; they are never
+overwritten or guessed.
+
+### API keys for discovery and testing
 
 The add flow sends a typed key literally and stores it in plain text. For
 existing providers, the re-probe command reads the stored key as follows:
@@ -93,7 +138,7 @@ existing providers, the re-probe command reads the stored key as follows:
   in the environment and falls back to the literal string. If only `DEMO_KEY` is
   set, `$DEMO_KEY` stays literal. The manager warns you without rewriting the file.
 - **Both:** `!command` uses the command's output. The `dummy` and `ollama`
-  placeholders omit the Authorization header during discovery.
+  placeholders omit the key during discovery and testing.
 
 ## Reasoning settings
 
