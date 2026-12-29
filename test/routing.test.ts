@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildTestRequest, convertRoute, hasOutput, parseModels, rankRoutes, routeFor } from "../routing.ts";
+import { buildTestRequest, convertRoute, hasOutput, parseModels, rankRoutes, routeFor, sameEndpoint } from "../routing.ts";
 
 const chat = "openai-completions";
 const responses = "openai-responses";
@@ -25,6 +25,23 @@ test("normalization keeps gateway prefixes and distinguishes typed versions from
 	assert.equal(routeFor("localhost:11434/v1/models", chat).baseUrl, "http://localhost:11434/v1");
 	assert.equal(routeFor("gw.test", responses).baseUrl, "https://gw.test");
 	assert.equal(convertRoute(routeFor("gw.test", messages), chat).baseUrl, "https://gw.test/v1");
+});
+
+test("Gemini resource URLs keep the tenant and exactly one API version", () => {
+	for (const version of ["", "/v1", "/v1beta", "/v1alpha"]) {
+		for (const suffix of ["", "/", ":generateContent", ":streamGenerateContent"]) {
+			const route = routeFor(`${base}${version}/models/gemini-2.5-flash${suffix}`, google);
+			const expected = base + (version || "/v1beta");
+			assert.equal(route.baseUrl, expected);
+			assert.equal(buildTestRequest(route, "gemini-x").url, `${expected}/models/gemini-x:streamGenerateContent?alt=sse`);
+		}
+	}
+});
+
+test("an inherited endpoint ignores trailing slashes but not version or tenant", () => {
+	assert.equal(sameEndpoint(`${base}/v1/`, current.baseUrl), true);
+	assert.equal(sameEndpoint(`${base}/v1beta`, current.baseUrl), false);
+	assert.equal(sameEndpoint("https://gw.test/v1", current.baseUrl), false);
 });
 
 test("rejects unsafe endpoints and Gemini paths", () => {

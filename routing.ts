@@ -59,12 +59,16 @@ export function routeFor(input: string, api: ProviderApi): Route {
 	if (api === "anthropic-messages") {
 		path = stripSuffix(stripSuffix(path, "/messages"), "/v1");
 	} else if (api === "google-generative-ai") {
-		path = path.replace(/\/models\/[^/]+:(?:streamGenerateContent|generateContent)$/, "");
+		path = path.replace(/\/models\/[^/:]+(?::(?:streamGenerateContent|generateContent))?$/, "");
 		if (!hasVersion(path)) path = `${path.replace(/\/+$/, "")}/v1beta`;
 	} else {
 		path = path.replace(/\/(?:chat\/completions|responses|completions)$/, "");
 	}
 	return { api, baseUrl: url.origin + path.replace(/\/+$/, "") };
+}
+
+export function sameEndpoint(left: string | undefined, right: string): boolean {
+	return left?.replace(/\/+$/, "") === right;
 }
 
 export function hasVersion(path: string) {

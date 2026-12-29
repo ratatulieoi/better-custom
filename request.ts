@@ -99,7 +99,7 @@ export async function discoverModels(options: DiscoverOptions): Promise<Discover
 				accept: "application/json",
 				"accept-encoding": "identity",
 				...profile.headers,
-				...(token ? authHeaders(kind, token) : {}),
+				...authHeaders(kind, token),
 			};
 			const response = await fetchImpl(`${base}/models`, { headers, signal, redirect: "error" });
 			if (!response.ok) {
@@ -242,7 +242,7 @@ export async function testModelRow(row: MatchRow, token: string | undefined, opt
 	} else if (remaining > 0) {
 		row.reason = `Incomplete · Request limit reached (${remaining} remaining)`;
 	} else {
-		row.reason = lastDetail && full <= 1 ? lastDetail : "No matching profile";
+		row.reason = lastDetail || "No matching profile";
 	}
 	return "continue";
 }

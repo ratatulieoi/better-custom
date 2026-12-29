@@ -207,6 +207,23 @@ test("discovery without a key sends one unauthenticated request per URL", async 
 	assert.equal(denied.calls.length, 1);
 });
 
+test("keyless Messages discovery sends anthropic-version without credentials", async () => {
+	const route = routeFor("https://gw.test/team", messages);
+	const { fetch, calls } = mockFetch(({ url }) => {
+		if (url === "https://gw.test/team/v1/models") return json({ data: [{ id: "claude-sonnet" }] });
+		return json({}, 404);
+	});
+	const result = await discoverModels({ route, profiles: [standard], signal: new AbortController().signal, fetch });
+	assert.deepEqual(result.models, [{ id: "claude-sonnet" }]);
+	assert.equal(result.listBase, "https://gw.test/team/v1");
+	assert.equal(calls.length, 1);
+	assert.equal(calls[0].method, "GET");
+	assert.equal(calls[0].headers["anthropic-version"], "2023-06-01");
+	assert.equal(calls[0].headers.authorization, undefined);
+	assert.equal(calls[0].headers["x-api-key"], undefined);
+	assert.equal(calls[0].headers["x-goog-api-key"], undefined);
+});
+
 test("discovery stops on 429 and falls through on invalid JSON or an empty list", async () => {
 	const route = routeFor("https://gw.test", chat);
 	const limited = mockFetch(() => json({}, 429));
@@ -391,6 +408,32 @@ test("testing reports Authentication rejected when all candidates were denied", 
 	assert.equal(calls.length, 1);
 	assert.equal(row.state, "failed");
 	assert.equal(row.reason, "Authentication rejected");
+});
+
+test("testing reports the final retryable HTTP status without leaking response bodies", async () => {
+	const routes: Route[] = [
+		{ api: chat, baseUrl: "https://gw.test/team/v1" },
+		{ api: responses, baseUrl: "https://gw.test/team/v1" },
+	];
+	const row = rowFor("m", routes);
+	const bodyMarker = "upstream diagnostic body";
+	const { fetch, calls } = mockFetch(({ url }) => {
+		if (url.endsWith("/chat/completions")) return json({}, 404);
+		if (url.endsWith("/responses")) {
+			return new Response(JSON.stringify({ error: { message: bodyMarker } }), {
+				status: 422,
+				headers: { "content-type": "application/json" },
+			});
+		}
+		return json({}, 404);
+	});
+	const outcome = await testModelRow(row, "test-key", { signal: new AbortController().signal, host: "pi", fetch });
+	assert.equal(outcome, "continue");
+	assert.equal(calls.length, 2);
+	assert.equal(row.state, "failed");
+	assert.equal(row.include, false);
+	assert.match(row.reason, /HTTP 422/);
+	assert.doesNotMatch(row.reason, new RegExp(bodyMarker));
 });
 
 test("testing tries another auth kind after denial and uses the host Messages auth", async () => {

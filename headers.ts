@@ -45,8 +45,11 @@ export function removeProfiles(draft: HeaderDraft, inferenceOnly: boolean, id?: 
 		else if (inferenceOnly && p.scope === "both") profiles.push({ ...p, scope: "discovery" });
 	}
 	const keep = (lock?: string) => lock === "default" || profiles.some((p) => p.id === lock) ? lock : undefined;
-	return { ...draft, profiles, lock: !id && !inferenceOnly ? undefined : keep(draft.lock),
-		inferenceLock: !id ? (inferenceOnly ? "auto" : undefined) : keep(draft.inferenceLock) };
+	if (!id) return { ...draft, profiles, lock: inferenceOnly ? keep(draft.lock) : undefined,
+		inferenceLock: inferenceOnly ? "auto" : undefined };
+	// Removing a POST lock must not silently inherit a different GET lock.
+	const inferenceLock = draft.inferenceLock === id ? "auto" : draft.inferenceLock;
+	return { ...draft, profiles, lock: keep(draft.lock), inferenceLock };
 }
 
 export function optionsFor(draft: HeaderDraft, scope: Scope, saved: Metadata = {}, listed?: HeaderProfile) {

@@ -5,7 +5,7 @@ import { fieldNames, mergeMetadata, optionsFor, standard, type HeaderDraft, type
 import { menu, type Position } from "./picker.ts";
 import { canTest, testCandidates, testRoutes, type ProbeKey } from "./probe.ts";
 import {
-	INVALID_BASE, TEST_PROMPT, TEST_TOKENS, isProviderApi, rankRoutes, routeFor, suggestedReason,
+	INVALID_BASE, TEST_PROMPT, TEST_TOKENS, isProviderApi, rankRoutes, routeFor, sameEndpoint, suggestedReason,
 	type ListedModel, type MatchRow, type Route,
 } from "./routing.ts";
 
@@ -51,8 +51,15 @@ async function changeRow(ctx: CommandContext, row: MatchRow, shared: HeaderDraft
 		}
 		return;
 	}
-	if (choice === "toggle") row.include = !row.include;
+	if (choice === "toggle") {
+		row.include = !row.include;
+		if (!row.include) return;
+	}
 	const chosen = row.routes.find((route) => route.api === choice);
+	if ((row.include || chosen) && !row.blocked && !row.headerOverride && row.draft !== shared) {
+		setProfiles(row, shared, listed, true);
+		if (row.conflict) return;
+	}
 	if (chosen) {
 		row.chosen = chosen;
 		row.manual = true;
@@ -167,7 +174,7 @@ export async function reviewMatches(
 		} else if (action === "apply") {
 			const changed = selected.filter(({ model, chosen }) => {
 				const old = existing.get(model.id);
-				return old && ((old.api ?? provider.api) !== chosen.api || (old.baseUrl ?? provider.baseUrl) !== chosen.baseUrl);
+				return old && ((old.api ?? provider.api) !== chosen.api || !sameEndpoint(old.baseUrl ?? provider.baseUrl, chosen.baseUrl));
 			});
 			const untested = selected.filter((item) => item.state !== "tested").length;
 			const destinations = new Set(selected.map(({ chosen }) => `${chosen.api} · ${chosen.baseUrl}`));

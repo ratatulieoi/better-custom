@@ -50,6 +50,16 @@ test("each route gets a second chance, and conflicts are local to one model", ()
 	assert.equal(optionsFor({ ...all, lock: "2" }, "inference")[0].headers["x-client-name"], "alpha");
 });
 
+test("removing a POST profile never switches Auto Match to a shared GET lock", () => {
+	const both = { ...project, scope: "both" as const };
+	for (const inferenceLock of ["auto", client.id]) {
+		const draft = { profiles: [both, client], lock: both.id, inferenceLock };
+		const updated = removeProfiles(draft, true, client.id);
+		assert.equal(scoped(updated, "discovery").locked?.id, both.id);
+		assert.deepEqual(optionsFor(updated, "inference").map((p) => p.id), ["default", both.id]);
+	}
+});
+
 test("POST clear keeps GET locks and metadata; auto retains a successful Both hint", () => {
 	const both = { ...client, scope: "both" as const };
 	const locked = { profiles: [project, both], lock: project.id, nextId: 3 };

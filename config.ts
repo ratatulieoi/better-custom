@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { AGENT_DIR, IS_OMP } from "./host.ts";
-import { addDefaultScheme, isProviderApi, routeFor, type MatchRow } from "./routing.ts";
+import { addDefaultScheme, isProviderApi, routeFor, sameEndpoint, type MatchRow } from "./routing.ts";
 
 export type ProviderApi = "openai-completions" | "openai-responses" | "anthropic-messages" | "google-generative-ai";
 export type ProviderStyle = "openai" | "responses" | "anthropic" | "gemini" | "ollama";
@@ -182,7 +182,7 @@ export function applyMatch(model: Model, provider: Provider, row: MatchRow): Mod
 	}
 	if (route.api === provider.api) delete result.api;
 	else result.api = route.api;
-	if (route.baseUrl === provider.baseUrl) delete result.baseUrl;
+	if (sameEndpoint(provider.baseUrl, route.baseUrl)) delete result.baseUrl;
 	else result.baseUrl = route.baseUrl;
 	return result;
 }

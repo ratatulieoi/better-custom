@@ -72,7 +72,8 @@ the entire headers object for each selected model.
 Press **Ctrl+N** in the provider list. Choose a style, enter the endpoint and
 choose a unique name. Enter an API key or select **No API key**. To go back
 without starting over, press **Esc**. Changing the endpoint clears the key and
-model selection so credentials don't go to a different server.
+model selection so credentials don't go to a different server. Changing the key
+or authentication mode also clears draft profiles and model selections.
 
 **Discover from /models** lists IDs without sending a prompt. It works with
 OpenAI Chat and Responses, Claude Messages, Gemini native and Ollama. Mark
